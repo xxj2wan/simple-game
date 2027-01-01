@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>과일·동물 3매치 퍼즐</title>
+  <style>
+    :root {
+      --bg: #fff7ee;
+      --card: #ffffff;
+      --ink: #3b2f2f;
+      --muted: #7a6b6b;
+      --accent: #ff7b54;
+      --accent-dark: #e8623b;
+      --mint: #2ec4b6;
+      --border: #f0dfd1;
+      --cell-bg: #fff3e6;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background: linear-gradient(180deg, #fff5eb 0%, #ffeef4 100%);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    .app {
+      width: min(100vw - 20px, 460px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 0;
+    }
+    .hud {
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 6px 18px rgba(59, 47, 47, 0.06);
+    }
+    .stat { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+    .stat .label { font-size: 0.72rem; color: var(--muted); font-weight: 700; }
+    .stat .val { font-size: 1.25rem; font-weight: 800; color: var(--accent-dark); }
+    .controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button.pill {
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .board-wrap {
+      position: relative;
+      background: var(--card);
+      border: 3px solid var(--border);
+      border-radius: 24px;
+      padding: 8px;
+      box-shadow: 0 10px 28px rgba(59, 47, 47, 0.08);
+      touch-action: none;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+    }
+    .cell {
+      background: var(--cell-bg);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.5rem, 6.2vw, 2.35rem);
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+      position: relative;
+    }
+    .cell.selected {
+      background: #ffe0cc;
+      transform: scale(1.08);
+      box-shadow: 0 0 0 3px var(--accent);
+      z-index: 2;
+    }
+    .cell.hint {
+      animation: pulse 0.9s infinite alternate;
+      box-shadow: 0 0 0 3px var(--mint);
+    }
+    .cell.pop {
+      animation: popOut 0.22s ease forwards;
+    }
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.1); }
+    }
+    @keyframes popOut {
+      0% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.22); opacity: 0.9; }
+      100% { transform: scale(0.1); opacity: 0; }
+    }
+    .toast {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      font-size: 1.8rem;
+      font-weight: 900;
+      color: var(--accent-dark);
+      text-shadow: 0 2px 0 #fff, 0 4px 12px rgba(0,0,0,0.12);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .toast.show { opacity: 1; }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(59, 47, 47, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding: 20px;
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 24px;
+      text-align: center;
+      max-width: 320px;
+      width: 100%;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.2);
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 1.5rem; }
+    .modal-card p { margin: 0 0 18px; color: var(--muted); }
+    .modal-card button {
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: #fff;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .confetti {
+      position: fixed;
+      width: 10px;
+      height: 10px;
+      top: -12px;
+      border-radius: 2px;
+      pointer-events: none;
+      z-index: 30;
+      animation: fall linear forwards;
+    }
+    @keyframes fall {
+      to { transform: translateY(105vh) rotate(540deg); opacity: 0.9; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="hud">
+      <div class="stat"><span class="label">스테이지</span><span class="val" id="stageVal">1</span></div>
+      <div class="stat"><span class="label">점수 / 목표</span><span class="val" id="scoreVal">0 / 300</span></div>
+      <div class="stat"><span class="label">남은 이동</span><span class="val" id="movesVal">20</span></div>
+    </header>
+
+    <div class="controls">
+      <button class="pill active" data-theme="mix">과일+동물</button>
+      <button class="pill" data-theme="fruit">과일</button>
+      <button class="pill" data-theme="animal">동물</button>
+      <button class="pill" id="hintBtn">힌트</button>
+      <button class="pill" id="soundBtn">소리 켜짐</button>
+    </div>
+
+    <section class="board-wrap">
+      <div class="board" id="board"></div>
+      <div class="toast" id="toast"></div>
+    </section>
+  </main>
+
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <h2 id="modalTitle">스테이지 클리어!</h2>
+      <p id="modalDesc">정말 잘했어요!</p>
+      <button id="modalBtn">다음 스테이지</button>
+    </div>
+  </div>
+
+  <script>
+    const SIZE = 7;
+    const THEMES = {
+      fruit: ["🍎", "🍊", "🍇", "🍓", "🍑", "🍉"],
+      animal: ["🐶", "🐱", "🐰", "🐻", "🐼", "🐸"],
+      mix: ["🍎", "🍓", "🍇", "🐶", "🐰", "🐼"]
+    };
+    let theme = "mix";
+    let grid = [];
+    let selected = null;
+    let busy = false;
+    let stage = 1;
+    let score = 0;
+    let target = 300;
+    let moves = 20;
+    let soundOn = true;
+    let idleTimer = null;
+    let dragStart = null;
+
+    const boardEl = document.getElementById("board");
+    const stageEl = document.getElementById("stageVal");
+    const scoreEl = document.getElementById("scoreVal");
+    const movesEl = document.getElementById("movesVal");
+    const toastEl = document.getElementById("toast");
+    const modal = document.getElementById("modal");
+
+    let audioCtx = null;
+    function beep(freq = 520, dur = 0.09, type = "sine") {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function randItem() {
+      const list = THEMES[theme];
+      return list[Math.floor(Math.random() * list.length)];
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      setTimeout(() => toastEl.classList.remove("show"), 700);
+    }
+
+    function spawnConfetti() {
+      const colors = ["#ff7b54", "#ffd166", "#2ec4b6", "#ff6b9d", "#6c63ff"];
+      for (let i = 0; i < 40; i++) {
+        const el = document.createElement("div");
+        el.className = "confetti";
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.background = colors[i % colors.length];
+        el.style.animationDuration = (1.6 + Math.random() * 1.4) + "s";
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3200);
+      }
+    }
+
+    function updateHud() {
+      stageEl.textContent = stage;
+      scoreEl.textContent = `${score} / ${target}`;
+      movesEl.textContent = moves;
+    }
+
+    function initBoard() {
+      grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(""));
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          let item;
+          do {
+            item = randItem();
+          } while (
+            (c >= 2 && grid[r][c - 1] === item && grid[r][c - 2] === item) ||
+            (r >= 2 && grid[r - 1][c] === item && grid[r - 2][c] === item)
+          );
+          grid[r][c] = item;
+        }
+      }
+      if (!findValidMove()) shuffleBoard();
+      render();
+      resetIdleTimer();
+    }
+
+    function render(popSet = null, hintCells = null) {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.textContent = grid[r][c];
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          if (selected && selected.r === r && selected.c === c) cell.classList.add("selected");
+          if (popSet && popSet.has(`${r},${c}`)) cell.classList.add("pop");
+          if (hintCells && hintCells.some(([hr, hc]) => hr === r && hc === c)) cell.classList.add("hint");
+
+          cell.addEventListener("pointerdown", (e) => onPointerDown(e, r, c));
+          cell.addEventListener("pointerenter", (e) => onPointerEnter(e, r, c));
+          boardEl.appendChild(cell);
+        }
+      }
+      updateHud();
+    }
+
+    function onPointerDown(e, r, c) {
+      if (busy) return;
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      resetIdleTimer();
+      dragStart = { r, c, x: e.clientX, y: e.clientY };
+
+      if (!selected) {
+        selected = { r, c };
+        beep(440, 0.05);
+        render();
+      } else if (selected.r === r && selected.c === c) {
+        selected = null;
+        render();
+      } else if (Math.abs(selected.r - r) + Math.abs(selected.c - c) === 1) {
+        trySwap(selected.r, selected.c, r, c);
+        selected = null;
+        dragStart = null;
+      } else {
+        selected = { r, c };
+        beep(440, 0.05);
+        render();
+      }
+    }
+
+    function onPointerEnter(e, r, c) {
+      if (busy || !dragStart || e.buttons !== 1) return;
+      if (Math.abs(dragStart.r - r) + Math.abs(dragStart.c - c) === 1) {
+        const sr = dragStart.r, sc = dragStart.c;
+        dragStart = null;
+        selected = null;
+        trySwap(sr, sc, r, c);
+      }
+    }
+
+    window.addEventListener("pointerup", () => { dragStart = null; });
+
+    function findMatches() {
+      const matched = new Set();
+      // 가로
+      for (let r = 0; r < SIZE; r++) {
+        let count = 1;
+        for (let c = 1; c <= SIZE; c++) {
+          if (c < SIZE && grid[r][c] && grid[r][c] === grid[r][c - 1]) {
+            count++;
+          } else {
+            if (count >= 3) {
+              for (let k = c - count; k < c; k++) matched.add(`${r},${k}`);
+            }
+            count = 1;
+          }
+        }
+      }
+      // 세로
+      for (let c = 0; c < SIZE; c++) {
+        let count = 1;
+        for (let r = 1; r <= SIZE; r++) {
+          if (r < SIZE && grid[r][c] && grid[r][c] === grid[r - 1][c]) {
+            count++;
+          } else {
+            if (count >= 3) {
+              for (let k = r - count; k < r; k++) matched.add(`${k},${c}`);
+            }
+            count = 1;
+          }
+        }
+      }
+      return matched;
+    }
+
+    async function trySwap(r1, c1, r2, c2) {
+      busy = true;
+      [grid[r1][c1], grid[r2][c2]] = [grid[r2][c2], grid[r1][c1]];
+      let matches = findMatches();
+      if (matches.size === 0) {
+        beep(220, 0.1, "triangle");
+        [grid[r1][c1], grid[r2][c2]] = [grid[r2][c2], grid[r1][c1]];
+        render();
+        busy = false;
+        return;
+      }
+
+      moves--;
+      let combo = 0;
+      while (matches.size > 0) {
+        combo++;
+        score += matches.size * 10 * combo;
+        beep(480 + combo * 90, 0.11);
+        if (combo >= 2) showToast(`${combo} 콤보!`);
+        render(matches);
+        await sleep(230);
+
+        matches.forEach((key) => {
+          const [r, c] = key.split(",").map(Number);
+          grid[r][c] = "";
+        });
+
+        // 낙하
+        for (let c = 0; c < SIZE; c++) {
+          let write = SIZE - 1;
+          for (let r = SIZE - 1; r >= 0; r--) {
+            if (grid[r][c]) {
+              grid[write][c] = grid[r][c];
+              if (write !== r) grid[r][c] = "";
+              write--;
+            }
+          }
+          for (let r = write; r >= 0; r--) grid[r][c] = randItem();
+        }
+        render();
+        await sleep(140);
+        matches = findMatches();
+      }
+
+      if (score >= target) {
+        spawnConfetti();
+        beep(780, 0.2);
+        openModal(`스테이지 ${stage} 클리어!`, `점수 ${score}점 달성! 다음 판으로 가볼까요?`, "다음 스테이지", () => {
+          stage++;
+          score = 0;
+          target = 300 + (stage - 1) * 120;
+          moves = 20;
+          initBoard();
+        });
+      } else if (moves <= 0) {
+        openModal("아쉬워요!", `점수 ${score} / 목표 ${target}. 다시 도전해 볼까요?`, "다시 도전", () => {
+          score = 0;
+          moves = 20;
+          initBoard();
+        });
+      } else if (!findValidMove()) {
+        showToast("자동 섞기!");
+        shuffleBoard();
+        render();
+      }
+      busy = false;
+      resetIdleTimer();
+    }
+
+    function findValidMove() {
+      const dirs = [[0, 1], [1, 0]];
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= SIZE || nc >= SIZE) continue;
+            [grid[r][c], grid[nr][nc]] = [grid[nr][nc], grid[r][c]];
+            const ok = findMatches().size > 0;
+            [grid[r][c], grid[nr][nc]] = [grid[nr][nc], grid[r][c]];
+            if (ok) return [[r, c], [nr, nc]];
+          }
+        }
+      }
+      return null;
+    }
+
+    function shuffleBoard() {
+      const flat = grid.flat();
+      for (let i = flat.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [flat[i], flat[j]] = [flat[j], flat[i]];
+      }
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) grid[r][c] = flat[r * SIZE + c];
+      }
+    }
+
+    function resetIdleTimer() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (busy) return;
+        const move = findValidMove();
+        if (move) render(null, move);
+      }, 5000);
+    }
+
+    function openModal(title, desc, btnText, onConfirm) {
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalDesc").textContent = desc;
+      const btn = document.getElementById("modalBtn");
+      btn.textContent = btnText;
+      btn.onclick = () => { modal.classList.remove("open"); onConfirm(); };
+      modal.classList.add("open");
+    }
+
+    function sleep(ms) { return new Promise((res) => setTimeout(res, ms)); }
+
+    document.querySelectorAll("[data-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-theme]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        theme = btn.dataset.theme;
+        score = 0;
+        moves = 20;
+        initBoard();
+      });
+    });
+
+    document.getElementById("hintBtn").addEventListener("click", () => {
+      const move = findValidMove();
+      if (move) {
+        render(null, move);
+        beep(660, 0.08);
+      } else {
+        shuffleBoard();
+        render();
+      }
+    });
+
+    document.getElementById("soundBtn").addEventListener("click", (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = soundOn ? "소리 켜짐" : "소리 꺼짐";
+    });
+
+    initBoard();
+  </script>
+</body>
+</html>
