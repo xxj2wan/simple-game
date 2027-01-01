@@ -88,6 +88,7 @@
       aspect-ratio: 1 / 1;
       width: 100%;
       z-index: 2;
+      touch-action: none;
     }
     svg.lines {
       position: absolute;
@@ -105,6 +106,7 @@
       justify-content: center;
       font-size: clamp(1.7rem, 7.2vw, 2.7rem);
       transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+      touch-action: none;
     }
     .cell.linked {
       background: #ccf5ef;
@@ -211,6 +213,8 @@
     let grid = [];
     let chain = [];
     let dragging = false;
+    let activePointerId = null;
+    let resolving = false;
     let score = 0;
     let best = Number(localStorage.getItem("link_best") || 0);
     let mode = "move"; // move | time
@@ -267,6 +271,8 @@
       left = mode === "move" ? 20 : 60;
       chain = [];
       dragging = false;
+      activePointerId = null;
+      resolving = false;
       grid = Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, randAnimal));
       render();
       if (mode === "time") {
@@ -310,10 +316,20 @@
       updateHud();
     }
 
+    function updateLinkedUI() {
+      const linkedSet = new Set(chain.map((p) => `${p.r},${p.c}`));
+      boardEl.querySelectorAll(".cell").forEach((cell) => {
+        const key = `${cell.dataset.r},${cell.dataset.c}`;
+        cell.classList.toggle("linked", linkedSet.has(key));
+      });
+      drawLines();
+    }
+
     function drawLines() {
       svgEl.innerHTML = "";
       if (chain.length < 2) return;
       const rect = boardEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const cw = rect.width / SIZE;
       const ch = rect.height / SIZE;
       const pts = chain.map((p) => `${p.c * cw + cw / 2},${p.r * ch + ch / 2}`).join(" ");
@@ -328,9 +344,15 @@
     }
 
     function getCellAt(clientX, clientY) {
-      const el = document.elementFromPoint(clientX, clientY);
-      if (!el || !el.classList.contains("cell")) return null;
-      return { r: Number(el.dataset.r), c: Number(el.dataset.c) };
+      const rect = boardEl.getBoundingClientRect();
+      if (
+        clientX < rect.left || clientX > rect.right ||
+        clientY < rect.top || clientY > rect.bottom
+      ) return null;
+      const c = Math.floor(((clientX - rect.left) / rect.width) * SIZE);
+      const r = Math.floor(((clientY - rect.top) / rect.height) * SIZE);
+      if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return null;
+      return { r, c };
     }
 
     function isNeighbor(a, b) {
@@ -338,28 +360,32 @@
     }
 
     boardEl.addEventListener("pointerdown", (e) => {
+      if (resolving) return;
+      e.preventDefault();
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
       const pos = getCellAt(e.clientX, e.clientY);
       if (!pos) return;
       dragging = true;
+      activePointerId = e.pointerId;
+      try { boardEl.setPointerCapture(e.pointerId); } catch (_) {}
       chain = [pos];
       playTone(0);
-      render();
+      updateLinkedUI();
     });
 
-    window.addEventListener("pointermove", (e) => {
-      if (!dragging || chain.length === 0) return;
+    boardEl.addEventListener("pointermove", (e) => {
+      if (!dragging || e.pointerId !== activePointerId || chain.length === 0) return;
+      e.preventDefault();
       const pos = getCellAt(e.clientX, e.clientY);
       if (!pos) return;
       const last = chain[chain.length - 1];
       if (pos.r === last.r && pos.c === last.c) return;
 
-      // 바로 이전 칸으로 되돌아가면 취소
       if (chain.length >= 2) {
         const prev = chain[chain.length - 2];
         if (pos.r === prev.r && pos.c === prev.c) {
           chain.pop();
-          render();
+          updateLinkedUI();
           return;
         }
       }
@@ -372,22 +398,28 @@
       ) {
         chain.push(pos);
         playTone(chain.length);
-        render();
+        updateLinkedUI();
       }
     });
 
-    window.addEventListener("pointerup", () => {
-      if (!dragging) return;
+    function endDrag(e) {
+      if (!dragging || (e && e.pointerId !== activePointerId)) return;
       dragging = false;
+      activePointerId = null;
       if (chain.length >= 3) {
         resolveChain();
       } else {
         chain = [];
-        render();
+        updateLinkedUI();
       }
-    });
+    }
+
+    boardEl.addEventListener("pointerup", endDrag);
+    boardEl.addEventListener("pointercancel", endDrag);
+    window.addEventListener("resize", drawLines);
 
     function resolveChain() {
+      resolving = true;
       const len = chain.length;
       const targetAnimal = grid[chain[0].r][chain[0].c];
       const toPop = new Set(chain.map((p) => `${p.r},${p.c}`));
@@ -432,6 +464,7 @@
           for (let r = write; r >= 0; r--) grid[r][c] = randAnimal();
         }
         render();
+        resolving = false;
         if (mode === "move" && left <= 0) finishGame();
       }, 220);
     }
