@@ -12,6 +12,7 @@
       --muted: #6c757d;
       --accent: #ff7b54;
       --accent-2: #2ec4b6;
+      --accent-3: #ff8fa3;
       --border: #ece4da;
     }
     * { box-sizing: border-box; }
@@ -23,7 +24,7 @@
       min-height: 100dvh;
     }
     .wrap {
-      max-width: 820px;
+      max-width: 960px;
       margin: 0 auto;
       padding: 28px 18px 40px;
     }
@@ -54,6 +55,7 @@
       font-weight: 700;
     }
     .card.alt .badge { background: #e6faf8; color: #138a7e; }
+    .card.color .badge { background: #fff0f3; color: #c94a63; }
     .card h2 { margin: 0; font-size: 1.25rem; }
     .card p { margin: 0; color: var(--muted); line-height: 1.5; flex: 1; }
     button.play {
@@ -68,6 +70,7 @@
       touch-action: manipulation;
     }
     .card.alt button.play { background: var(--accent-2); }
+    .card.color button.play { background: var(--accent-3); }
 
     /* 게임 실행 오버레이 */
     .stage {
@@ -126,6 +129,15 @@
         <h2>동물 한붓그리기 퍼즐</h2>
         <p>손가락을 떼지 않고 같은 동물을 이어 터뜨리세요. 길게 이을수록 큰 효과가 납니다.</p>
         <button class="play" type="button" data-src="./link-puzzle.html" data-title="동물 한붓그리기 퍼즐">
+          시작하기
+        </button>
+      </article>
+
+      <article class="card color">
+        <span class="badge">팔레트 색칠</span>
+        <h2>숫자 색칠하기</h2>
+        <p>아래 번호 팔레트에서 색을 고른 뒤 같은 번호가 적힌 그림 칸을 채워 보세요.</p>
+        <button class="play" type="button" data-src="./color-by-number.html" data-title="숫자 색칠하기">
           시작하기
         </button>
       </article>
